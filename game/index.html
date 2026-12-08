@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JUNKYARD LEAGUE — Magnet Football</title>
+<style>
+  :root { --rust:#c96f2e; --cyan:#39d5e8; --panel:#1d1712; --paper:#f3e7d3; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#14100c radial-gradient(1200px 600px at 50% -10%, #2b2015, #14100c); color:var(--paper);
+         font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:14px 8px 26px; }
+  h1 { font-size:30px; letter-spacing:2px; color:#ffb066; text-shadow:0 2px 0 #6e3a12, 0 4px 14px rgba(0,0,0,.6); }
+  h1 .bolt { color:var(--cyan); }
+  .tag { color:#cdb894; font-size:13px; margin:2px 0 10px; letter-spacing:.4px; }
+  #hud { display:flex; gap:10px; align-items:stretch; width:992px; max-width:97vw; margin-bottom:8px; }
+  .card { background:var(--panel); border:2px solid #4a3421; border-radius:10px; padding:6px 14px; flex:1; text-align:center; box-shadow: inset 0 0 0 2px #0d0a07; }
+  .card small { display:block; color:#a68d64; font-size:10px; letter-spacing:2px; }
+  .card b { font-size:22px; color:#ffd9a3; }
+  #scoreYou { color:#ffb066; } #scoreCpu { color:#7fd8ff; }
+  #chargeWrap { width:992px; max-width:97vw; height:12px; background:#0d0a07; border:2px solid #4a3421; border-radius:7px; overflow:hidden; margin-bottom:8px; }
+  #chargeBar { height:100%; width:0%; background:linear-gradient(90deg,#1d7f92,var(--cyan),#bffbff); transition:width .05s linear; }
+  #stage { position:relative; width:992px; max-width:97vw; }
+  canvas { width:100%; display:block; border:3px solid #4a3421; border-radius:12px; background:#3d4a22; box-shadow:0 14px 40px rgba(0,0,0,.55); }
+  .screen { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+            background:rgba(16,11,7,.88); border-radius:12px; padding:22px 30px; }
+  .hidden { display:none !important; }
+  .screen h2 { font-size:34px; color:#ffb066; letter-spacing:1px; margin-bottom:8px; }
+  .screen h3 { color:var(--cyan); letter-spacing:2px; font-size:14px; margin-bottom:10px; }
+  .screen p { color:#e8d9bd; font-size:15px; line-height:1.55; max-width:640px; }
+  .screen .rules { text-align:left; font-size:14px; line-height:1.65; color:#e8d9bd; max-width:660px; }
+  .screen .rules b { color:#ffd9a3; }
+  .btnrow { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; justify-content:center; }
+  button { background:linear-gradient(#8a4d1c,#6e3a12); color:#ffe9c9; border:2px solid #ffb066; border-radius:9px;
+           font-size:16px; font-weight:bold; padding:10px 18px; cursor:pointer; letter-spacing:.5px; }
+  button:hover { filter:brightness(1.2); }
+  button.alt { background:linear-gradient(#14586b,#0f4353); border-color:var(--cyan); color:#dffaff; }
+  #banner { position:absolute; top:14px; left:50%; transform:translateX(-50%); background:rgba(13,9,6,.85); border:2px solid var(--cyan);
+            color:#dffaff; padding:6px 18px; border-radius:20px; font-weight:bold; letter-spacing:1px; font-size:16px; pointer-events:none; }
+  #toast { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); background:rgba(13,9,6,.85); color:#ffd9a3;
+           padding:5px 14px; border-radius:16px; font-size:13px; pointer-events:none; }
+  table.stats { border-collapse:collapse; margin-top:8px; font-size:15px; }
+  table.stats td { padding:3px 16px; color:#e8d9bd; } table.stats td:first-child { color:#a68d64; text-align:right; letter-spacing:1px; font-size:12px; }
+  .bracket { display:flex; gap:14px; margin-top:10px; }
+  .bmatch { background:#241a10; border:2px solid #4a3421; border-radius:10px; padding:10px 14px; min-width:170px; }
+  .bmatch.win { border-color:#7dc95e; } .bmatch.now { border-color:var(--cyan); } .bmatch small { color:#a68d64; letter-spacing:2px; font-size:10px; }
+  .bmatch div { font-size:15px; margin-top:3px; }
+  .keys { margin-top:10px; color:#a68d64; font-size:12.5px; }
+</style>
+</head>
+<body>
+  <h1>JUNKYARD <span class="bolt">⚡</span> LEAGUE</h1>
+  <div class="tag">Magnet football in the scrapyard — your captain's boot is a magnet. Hold it, charge it, let it fly.</div>
+
+  <div id="hud">
+    <div class="card"><small>SCRAP BOTS (YOU)</small><b id="scoreYou">0</b></div>
+    <div class="card"><small id="modeLabel">QUICK MATCH</small><b id="clock">2:00</b></div>
+    <div class="card"><small id="cpuName">RUSTBUCKETS</small><b id="scoreCpu">0</b></div>
+    <div class="card"><small>MAGNET CHARGE</small><b id="chargePct">0%</b></div>
+  </div>
+  <div id="chargeWrap"><div id="chargeBar"></div></div>
+
+  <div id="stage">
+    <canvas id="cv" width="992" height="620"></canvas>
+    <div id="banner" class="hidden"></div>
+    <div id="toast" class="hidden"></div>
+
+    <div id="titleScreen" class="screen">
+      <h3>EST. 2087 · THE SCRAPYARD CUP AUTHORITY</h3>
+      <h2>🧲 MAGNET FOOTBALL</h2>
+      <div class="rules">
+        <p><b>The twist:</b> every captain boots a <b>magnet boot</b>. Hold <b>SPACE</b> and your magnet wakes up —
+        a loose ball inside the glowing ring gets <b>pulled in</b> and sticks to your boot. Keep holding to
+        <b>charge</b> (watch the meter). <b>Release</b> to fire the ball where you are running.
+        A tap is a pass, a full charge is a scrapyard cannon.</p>
+        <p style="margin-top:8px"><b>Move</b> with WASD or arrow keys — you control the bot nearest the ball, the ring shows who.
+        Steal by barging the carrier: a clean shoulder knocks the ball loose. Keepers dive. Magnets do not work
+        in the penalty box — in there, it is feet only, like the old days.</p>
+        <p style="margin-top:8px"><b>Three ways to play:</b> a 2-minute Quick Match, the <b>Scrapyard Cup</b>
+        (three rounds, meaner magnets every round), or <b>Mayhem</b>, where every magnet is twice as strong
+        and the ball is made of something lighter and angrier.</p>
+      </div>
+      <div class="btnrow">
+        <button id="btnQuick">▶ QUICK MATCH</button>
+        <button id="btnCup" class="alt">🏆 SCRAPYARD CUP</button>
+        <button id="btnMayhem" class="alt">💥 MAYHEM</button>
+      </div>
+      <div class="keys">SPACE hold = magnet + charge · release = shoot · WASD / arrows = move · P = pause</div>
+    </div>
+
+    <div id="endScreen" class="screen hidden">
+      <h3 id="endKind">FULL TIME</h3>
+      <h2 id="endTitle">SCRAP BOTS 2 — 1 RUSTBUCKETS</h2>
+      <table class="stats">
+        <tr><td>SHOTS</td><td id="stShots">0 — 0</td><td>ON TARGET</td><td id="stTarget">0 — 0</td></tr>
+        <tr><td>POSSESSION</td><td id="stPoss">50% — 50%</td><td>MAGNET PULLS</td><td id="stPulls">0 — 0</td></tr>
+        <tr><td>BIGGEST SHOT</td><td id="stBig">0 km/h</td><td>KEEPER SAVES</td><td id="stSaves">0 — 0</td></tr>
+      </table>
+      <p id="endNote" style="margin-top:10px"></p>
+      <div class="btnrow">
+        <button id="btnAgain">↻ PLAY AGAIN</button>
+        <button id="btnMenu" class="alt">TITLE SCREEN</button>
+      </div>
+    </div>
+
+    <div id="cupScreen" class="screen hidden">
+      <h3>THE SCRAPYARD CUP</h3>
+      <h2 id="cupTitle">🏆 THREE ROUNDS TO GLORY</h2>
+      <div class="bracket" id="bracket"></div>
+      <p id="cupNote" style="margin-top:12px"></p>
+      <div class="btnrow">
+        <button id="btnNextCup">▶ KICK OFF</button>
+        <button id="btnCupMenu" class="alt">TITLE SCREEN</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="keys">An original game of magnetic scrapyard football. No network, no libraries — one file, one magnet, eleven… five-a-side bots.</div>
+
+<script>
+"use strict";
+// ============================== JUNKYARD LEAGUE — Magnet Football ==============================
+// Top-down 5-a-side robot football. The one idea: the captain's boot is a magnet.
+// Hold SPACE to pull a loose ball in and stick it; keep holding to charge; release to shoot.
+
+const W = 992, H = 620;                 // canvas
+const PITCH = { x: 56, y: 46, w: 880, h: 528 };   // playing field inside the canvas
+const GOAL_W = 132;                     // goal mouth height
+const BALL_R = 9;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+
+// ---------- teams & modes ----------
+const YOU = 0, CPU = 1;
+const TEAMS = [
+  { name: "SCRAP BOTS", short: "YOU", color: "#e87e2e", dark: "#8a4d1c", accent: "#ffd9a3" },
+  { name: "RUSTBUCKETS", short: "CPU", color: "#3f9fd8", dark: "#14586b", accent: "#dffaff" },
+];
+const CUP_ROUNDS = [
+  { name: "RUSTBUCKETS", color: "#3f9fd8", dark: "#14586b", speed: 0.82, magnet: 0.55, brain: 0.35, label: "QUARTER-FINAL" },
+  { name: "PISTON CITY", color: "#9a6ee8", dark: "#4b2f86", speed: 0.95, magnet: 0.8, brain: 0.6, label: "SEMI-FINAL" },
+  { name: "DYNAMO ROYALE", color: "#e84f6e", dark: "#7e2136", speed: 1.08, magnet: 1.0, brain: 0.85, label: "THE FINAL" },
+];
+
+let mode = "quick";            // quick | cup | mayhem
+let cupRound = 0, cupResults = [];
+let S = null;                  // match state
+
+function newMatch(cpuDef, seconds) {
+  const mk = (team, role, hx, hy) => ({ team, role, x: hx, y: hy, hx, hy, vx: 0, vy: 0, face: team === YOU ? 1 : -1, stun: 0, pokeCd: 0 });
+  const you = [
+    mk(YOU, "GK", PITCH.x + 26, H / 2),
+    mk(YOU, "DF", PITCH.x + 200, H / 2 - 120), mk(YOU, "DF", PITCH.x + 200, H / 2 + 120),
+    mk(YOU, "FW", PITCH.x + 360, H / 2 - 70), mk(YOU, "FW", PITCH.x + 360, H / 2 + 70),
+  ];
+  const cpu = [
+    mk(CPU, "GK", PITCH.x + PITCH.w - 26, H / 2),
+    mk(CPU, "DF", PITCH.x + PITCH.w - 200, H / 2 - 120), mk(CPU, "DF", PITCH.x + PITCH.w - 200, H / 2 + 120),
+    mk(CPU, "FW", PITCH.x + PITCH.w - 360, H / 2 - 70), mk(CPU, "FW", PITCH.x + PITCH.w - 360, H / 2 + 70),
+  ];
+  return {
+    players: [...you, ...cpu], ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, owner: null, stuckTo: null },
+    score: [0, 0], time: seconds, duration: seconds, running: false, over: false, golden: false,
+    charge: 0, magnetHeld: false, activeIdx: 3, cpu: cpuDef,
+    stats: { shots: [0, 0], target: [0, 0], pulls: [0, 0], saves: [0, 0], poss: [0, 0], big: 0 },
+    banner: "", bannerT: 0, kickoffT: 0, lastTouch: YOU, particles: [],
+  };
+}
+
+function resetKickoff(conceded) {
+  for (const p of S.players) { p.x = p.hx; p.y = p.hy; p.vx = p.vy = 0; p.stun = 0; }
+  S.ball.x = W / 2; S.ball.y = H / 2; S.ball.vx = 0; S.ball.vy = 0; S.ball.owner = null; S.ball.stuckTo = null;
+  S.charge = 0; S.kickoffT = 0.9;
+  if (conceded !== undefined) showBanner(conceded === YOU ? "⚽ GOAL! SCRAP BOTS SCORE!" : "⚽ GOAL — " + TEAMS[CPU].name + " SCORE", 1.6);
+}
+
+// ---------- input ----------
+const keys = {};
+let spaceHeld = false, spaceReleased = false;
+addEventListener("keydown", e => {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === " ") spaceHeld = true;
+  if (e.key.toLowerCase() === "p" && S && !S.over) { S.running = !S.running; toast(S.running ? "Back on the pitch" : "⏸ Paused"); }
+});
+addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+  if (e.key === " ") { spaceHeld = false; spaceReleased = true; }
+});
+function moveVec() {
+  let x = 0, y = 0;
+  if (keys["a"] || keys["arrowleft"]) x -= 1;
+  if (keys["d"] || keys["arrowright"]) x += 1;
+  if (keys["w"] || keys["arrowup"]) y -= 1;
+  if (keys["s"] || keys["arrowdown"]) y += 1;
+  const m = Math.hypot(x, y) || 1;
+  return { x: x / m, y: y / m, moving: x !== 0 || y !== 0 };
+}
+// ---------- helpers ----------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const inBox = (x, y) => (x < PITCH.x + 128 || x > PITCH.x + PITCH.w - 128) && Math.abs(y - H / 2) < 138;
+const magnetRadius = () => (mode === "mayhem" ? 175 : 112);
+function showBanner(txt, t) { S.banner = txt; S.bannerT = t; const b = $("banner"); b.textContent = txt; b.classList.remove("hidden"); }
+function toast(txt) { const t = $("toast"); t.textContent = txt; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), 2200); }
+function beep(freq, dur, type) { try { const ac = beep._ac || (beep._ac = new (window.AudioContext || window.webkitAudioContext)()); const o = ac.createOscillator(), g = ac.createGain(); o.type = type || "square"; o.frequency.value = freq; g.gain.value = 0.05; o.connect(g); g.connect(ac.destination); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur); o.stop(ac.currentTime + dur); } catch (e) { /* silent */ } }
+
+// ---------- shooting ----------
+function shoot(p, charge, aimX, aimY) {
+  const b = S.ball;
+  const dx = aimX - b.x, dy = aimY - b.y, m = Math.hypot(dx, dy) || 1;
+  const power = 380 + charge * 580;
+  b.vx = dx / m * power; b.vy = dy / m * power;
+  b.stuckTo = null; b.owner = null; S.lastTouch = p.team;
+  S.stats.shots[p.team]++;
+  const goalX = p.team === YOU ? PITCH.x + PITCH.w : PITCH.x;
+  const crossY = b.y + dy / (Math.abs(dx) || 1) * Math.abs(goalX - b.x) * Math.sign(dx);
+  if (Math.sign(dx) === (p.team === YOU ? 1 : -1) && Math.abs(crossY - H / 2) < GOAL_W / 2 + 26) S.stats.target[p.team]++;
+  if (p.team === YOU) S.stats.big = Math.max(S.stats.big, Math.round(power * 0.09));
+  if (charge > 0.7) { beep(140, 0.18, "sawtooth"); burst(b.x, b.y, "#39d5e8", 10); }
+  else beep(300, 0.06);
+}
+function burst(x, y, color, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = 40 + Math.random() * 130; S.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.4, color }); } }
+
+// ---------- AI ----------
+function steer(p, tx, ty, speed, dt) {
+  const dx = tx - p.x, dy = ty - p.y, m = Math.hypot(dx, dy);
+  if (m > 4) { p.vx = dx / m * speed; p.vy = dy / m * speed; p.face = dx >= 0 ? 1 : -1; }
+  else { p.vx *= 0.6; p.vy *= 0.6; }
+}
+function aiStep(dt) {
+  const b = S.ball, cpu = S.cpu;
+  const mine = S.players.filter(p => p.team === CPU);
+  const carrier = b.stuckTo && b.stuckTo.team === CPU ? b.stuckTo : null;
+  // nearest CPU outfielder to the ball
+  let chaser = null, best = 1e9;
+  for (const p of mine) if (p.role !== "GK") { const d = dist(p, b); if (d < best) { best = d; chaser = p; } }
+  for (const p of mine) {
+    if (p.stun > 0) continue;
+    if (p.role === "GK") { keeperStep(p, dt, 190 + cpu.brain * 90); continue; }
+    if (carrier === p) {
+      // dribble at the player's goal, shoot in range
+      const gx = PITCH.x + 8, gy = H / 2 + (Math.sin(performance.now() / 700) * 26);
+      steer(p, gx, gy, 218 * cpu.speed, dt);
+      p.chargeT = (p.chargeT || 0) + dt;
+      const dGoal = Math.abs(p.x - PITCH.x);
+      if ((dGoal < 305 && p.chargeT > 0.35) || p.chargeT > 1.5) {
+        const spread = (1 - cpu.brain) * 130;
+        shoot(p, 0.35 + cpu.magnet * 0.5, PITCH.x - 20, H / 2 + (Math.random() * 2 - 1) * spread * 0.4);
+        p.chargeT = 0;
+      }
+      continue;
+    }
+    if (p === chaser) {
+      steer(p, b.x, b.y, 232 * cpu.speed, dt);
+      // CPU magnet: pull a loose ball in
+      if (!b.stuckTo && !inBox(b.x, b.y) && dist(p, b) < magnetRadius() * cpu.magnet + 30) {
+        const d = dist(p, b), pull = 620 * cpu.magnet;
+        b.vx += (p.x - b.x) / d * pull * dt; b.vy += (p.y - b.y) / d * pull * dt;
+        if (Math.random() < dt * 6) S.particles.push({ x: b.x, y: b.y, vx: (p.x - b.x) * 0.6, vy: (p.y - b.y) * 0.6, life: 0.3, color: "#7fd8ff" });
+        if (d < 25) { b.stuckTo = p; b.owner = CPU; p.chargeT = 0; S.stats.pulls[CPU]++; S.lastTouch = CPU; }
+      }
+      continue;
+    }
+    // support: hold a goalside formation spot, lean toward the ball's lane
+    const tx = p.hx + (b.x - W / 2) * 0.16, ty = p.hy + (b.y - H / 2) * 0.3;
+    steer(p, tx, ty, 165 * cpu.speed, dt);
+  }
+  // your bots who are not controlled: same formation lean, keeper auto
+  const yours = S.players.filter(p => p.team === YOU);
+  for (const p of yours) {
+    if (p.stun > 0) continue;
+    if (p.role === "GK") { keeperStep(p, dt, 235); continue; }
+    if (S.players[S.activeIdx] === p) continue;
+    if (b.stuckTo === p) continue;
+    const tx = p.hx + (b.x - W / 2) * 0.18, ty = p.hy + (b.y - H / 2) * 0.32;
+    steer(p, tx, ty, 175, dt);
+  }
+}
+function keeperStep(p, dt, speed) {
+  const b = S.ball;
+  const lineX = p.team === YOU ? PITCH.x + 24 : PITCH.x + PITCH.w - 24;
+  const ty = clamp(b.y, H / 2 - GOAL_W / 2 - 8, H / 2 + GOAL_W / 2 + 8);
+  steer(p, lineX, ty, speed, dt);
+  // dive: ball close and coming in hot
+  const toward = p.team === YOU ? b.vx < -260 : b.vx > 260;
+  if (toward && Math.abs(b.x - p.x) < 120 && Math.abs(b.y - p.y) < 90) { p.vy = clamp((b.y - p.y) * 9, -430, 430); }
+}
+
+// ---------- main step ----------
+function step(dt) {
+  if (!S || !S.running || S.over) return;
+  const b = S.ball;
+  S.time -= dt;
+  if (S.bannerT > 0) { S.bannerT -= dt; if (S.bannerT <= 0) $("banner").classList.add("hidden"); }
+  if (S.kickoffT > 0) S.kickoffT -= dt;
+  if (S.time <= 0) {
+    if (mode === "cup" && S.score[0] === S.score[1] && !S.golden) {
+      S.golden = true; S.time = 30; showBanner("⏱ GOLDEN GOAL — next goal takes the tie!", 2.4); beep(880, 0.25);
+    } else if (S.golden && S.time <= 0) { endMatch(); return; }
+    else if (!S.golden) { endMatch(); return; }
+  }
+
+  // pick your active bot: nearest outfielder to the ball
+  let best = 1e9;
+  S.players.forEach((p, i) => { if (p.team === YOU && p.role !== "GK") { const d = dist(p, b); if (d < best) { best = d; S.activeIdx = i; } } });
+  const me = S.players[S.activeIdx];
+
+  // --- your movement ---
+  const mv = moveVec();
+  if (me.stun <= 0) {
+    const sp = b.stuckTo === me ? 238 : 268;
+    me.vx = mv.x * sp; me.vy = mv.y * sp;
+    if (mv.moving) me.face = mv.x >= 0 ? 1 : -1;
+  }
+
+  // --- your magnet ---
+  const ballInBox = inBox(b.x, b.y);
+  if (spaceHeld && !b.stuckTo && !ballInBox && me.stun <= 0) {
+    const d = dist(me, b);
+    if (d < magnetRadius()) {
+      b.vx += (me.x - b.x) / d * 780 * dt; b.vy += (me.y - b.y) / d * 780 * dt;
+      if (!b._pulled) { b._pulled = true; S.stats.pulls[YOU]++; }
+      if (Math.random() < dt * 9) S.particles.push({ x: b.x, y: b.y, vx: (me.x - b.x) * 0.7, vy: (me.y - b.y) * 0.7, life: 0.3, color: "#39d5e8" });
+      if (d < 25) { b.stuckTo = me; b.owner = YOU; S.lastTouch = YOU; S.charge = 0; beep(520, 0.05); }
+    } else b._pulled = false;
+  }
+  if (b.stuckTo === me) {
+    if (spaceHeld) S.charge = Math.min(1, S.charge + dt / 0.9);
+    S.stats.poss[YOU] += dt;
+  }
+  if (spaceReleased) {
+    spaceReleased = false;
+    if (b.stuckTo === me) {
+      const gx = PITCH.x + PITCH.w + 20;
+      const aimX = mv.moving ? me.x + mv.x * 300 : gx;
+      const aimY = mv.moving ? me.y + mv.y * 300 : H / 2 + (me.y - H / 2) * 0.25;
+      shoot(me, S.charge, aimX, aimY);
+      S.charge = 0;
+    }
+  }
+  if (b.stuckTo && b.stuckTo.team === CPU) S.stats.poss[CPU] += dt;
+
+  aiStep(dt);
+
+  // --- integrate players, separation, tackles ---
+  for (const p of S.players) {
+    if (p.stun > 0) { p.stun -= dt; p.vx *= 0.8; p.vy *= 0.8; }
+    if (p.pokeCd > 0) p.pokeCd -= dt;
+    p.x = clamp(p.x + p.vx * dt, PITCH.x + 12, PITCH.x + PITCH.w - 12);
+    p.y = clamp(p.y + p.vy * dt, PITCH.y + 12, PITCH.y + PITCH.h - 12);
+    if (p.role === "GK") p.x = p.team === YOU ? clamp(p.x, PITCH.x + 10, PITCH.x + 60) : clamp(p.x, PITCH.x + PITCH.w - 60, PITCH.x + PITCH.w - 10);
+  }
+  for (let i = 0; i < S.players.length; i++) for (let j = i + 1; j < S.players.length; j++) {
+    const a = S.players[i], c = S.players[j], d = dist(a, c);
+    if (d > 0 && d < 26) { const push = (26 - d) / 2, ux = (c.x - a.x) / d, uy = (c.y - a.y) / d; a.x -= ux * push; a.y -= uy * push; c.x += ux * push; c.y += uy * push; }
+  }
+  // shoulder tackle: barge the carrier
+  const carrier = b.stuckTo;
+  if (carrier) for (const p of S.players) {
+    if (p.team === carrier.team || p.role === "GK" || p.pokeCd > 0 || p.stun > 0) continue;
+    if (dist(p, carrier) < 24 && Math.hypot(p.vx, p.vy) > 120) {
+      const rate = p.team === YOU ? 1 : S.cpu.brain * 0.75;
+      if (Math.random() < rate) {
+        b.stuckTo = null; b.owner = null; S.charge = 0;
+        b.vx = (Math.random() * 2 - 1) * 190; b.vy = (Math.random() * 2 - 1) * 190;
+        carrier.stun = 0.55; p.pokeCd = 1.3; S.lastTouch = p.team;
+        burst(carrier.x, carrier.y, "#ffd9a3", 8); beep(180, 0.09);
+        if (p.team === YOU) toast("💪 Ball knocked loose!");
+      } else p.pokeCd = 0.5;
+    }
+  }
+
+  // --- ball ---
+  if (b.stuckTo) {
+    const c = b.stuckTo;
+    b.x = c.x + c.face * 21; b.y = c.y;
+    b.vx = c.vx; b.vy = c.vy;
+  } else {
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const fr = Math.pow(0.42, dt); b.vx *= fr; b.vy *= fr;
+    if (Math.hypot(b.vx, b.vy) < 6) { b.vx = 0; b.vy = 0; }
+    // free-ball pickup by feet (not in the box rule applies to magnets only; feet always work)
+    for (const p of S.players) {
+      if (p.stun > 0) continue;
+      if (dist(p, b) < 19) {
+        if (p.role === "GK" && Math.hypot(b.vx, b.vy) > 300) {
+          // keeper save: parry it away
+          b.vx = (p.team === YOU ? 1 : -1) * Math.abs(b.vx) * 0.55 + 120;
+          b.vy = (Math.random() * 2 - 1) * 260;
+          S.stats.saves[p.team]++; burst(b.x, b.y, "#ffffff", 7); beep(700, 0.07);
+        } else if (Math.hypot(b.vx, b.vy) < 330) {
+          b.stuckTo = p; b.owner = p.team; S.lastTouch = p.team; if (p.team === CPU) p.chargeT = 0;
+          if (p.team === YOU) S.charge = 0;
+        } else { b.vx *= -0.45; b.vy *= -0.45; }
+        break;
+      }
+    }
+    // walls & goals
+    if (b.y < PITCH.y + BALL_R) { b.y = PITCH.y + BALL_R; b.vy = Math.abs(b.vy) * 0.72; }
+    if (b.y > PITCH.y + PITCH.h - BALL_R) { b.y = PITCH.y + PITCH.h - BALL_R; b.vy = -Math.abs(b.vy) * 0.72; }
+    if (b.x < PITCH.x + BALL_R || b.x > PITCH.x + PITCH.w - BALL_R) {
+      if (Math.abs(b.y - H / 2) < GOAL_W / 2) { goal(b.x < W / 2 ? CPU : YOU); return; }
+      b.x = clamp(b.x, PITCH.x + BALL_R, PITCH.x + PITCH.w - BALL_R);
+      b.vx = (b.x <= PITCH.x + BALL_R ? Math.abs(b.vx) : -Math.abs(b.vx)) * 0.72;
+    }
+  }
+  // particles
+  S.particles = S.particles.filter(pt => (pt.life -= dt) > 0);
+  for (const pt of S.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; }
+  updateHud();
+}
+
+function goal(scorer) {
+  S.score[scorer]++;
+  S.stats.target[scorer] += 0; // target counted at shot time
+  beep(196, 0.4, "sawtooth"); setTimeout(() => beep(262, 0.5, "sawtooth"), 120);
+  burst(W / 2, H / 2, scorer === YOU ? "#ffb066" : "#7fd8ff", 26);
+  if (S.golden) { endMatch(); return; }
+  resetKickoff(scorer);
+  updateHud();
+}
+
+function updateHud() {
+  $("scoreYou").textContent = S.score[0];
+  $("scoreCpu").textContent = S.score[1];
+  const t = Math.max(0, Math.ceil(S.time));
+  $("clock").textContent = (S.golden ? "GG " : "") + Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+  $("chargeBar").style.width = (S.charge * 100).toFixed(0) + "%";
+  $("chargePct").textContent = (S.charge * 100).toFixed(0) + "%";
+}
+
+// ---------- match flow ----------
+function startMatch() {
+  const def = mode === "cup" ? CUP_ROUNDS[cupRound] : { name: "RUSTBUCKETS", color: "#3f9fd8", dark: "#14586b", speed: 0.88, magnet: 0.62, brain: 0.45 };
+  TEAMS[CPU].name = def.name; TEAMS[CPU].color = def.color; TEAMS[CPU].dark = def.dark;
+  S = newMatch(def, 120);
+  $("cpuName").textContent = def.name;
+  $("modeLabel").textContent = mode === "cup" ? "CUP · " + def.label : mode === "mayhem" ? "MAYHEM" : "QUICK MATCH";
+  hideAllScreens();
+  S.running = true;
+  showBanner(mode === "cup" ? "🏆 " + def.label + " — vs " + def.name : mode === "mayhem" ? "💥 MAYHEM — magnets doubled!" : "⚽ KICK OFF!", 1.8);
+  beep(660, 0.12); updateHud();
+}
+function endMatch() {
+  S.over = true; S.running = false;
+  hideAllScreens();
+  const [a, b] = S.score, st = S.stats;
+  const won = a > b, drew = a === b;
+  let adv = won;
+  if (mode === "cup" && drew) adv = st.target[0] >= st.target[1]; // shootout decided on target count
+  $("endKind").textContent = S.golden || mode === "cup" ? "CUP RESULT" : "FULL TIME";
+  $("endTitle").textContent = "SCRAP BOTS " + a + " — " + b + " " + TEAMS[CPU].name;
+  $("stShots").textContent = st.shots[0] + " — " + st.shots[1];
+  $("stTarget").textContent = st.target[0] + " — " + st.target[1];
+  const tot = st.poss[0] + st.poss[1] || 1;
+  $("stPoss").textContent = Math.round(st.poss[0] / tot * 100) + "% — " + Math.round(st.poss[1] / tot * 100) + "%";
+  $("stPulls").textContent = st.pulls[0] + " — " + st.pulls[1];
+  $("stBig").textContent = st.big + " km/h";
+  $("stSaves").textContent = st.saves[0] + " — " + st.saves[1];
+  let note;
+  if (mode === "cup") {
+    cupResults[cupRound] = { score: a + " — " + b, won: adv, name: TEAMS[CPU].name, label: CUP_ROUNDS[cupRound].label };
+    if (adv && cupRound === 2) note = "🏆 CHAMPIONS! The Scrapyard Cup is yours — three rounds, three magnets, one trophy welded from a hubcap.";
+    else if (adv) note = (drew ? "Dead level — you take the shootout on shots on target. " : "Through! ") + "Next up: " + CUP_ROUNDS[cupRound + 1].name + ".";
+    else note = drew ? "Dead level, and the shootout goes against you. The cup run ends here." : "The cup run ends here. The yard keeps the trophy — this time.";
+  } else note = won ? "The yard erupts. Somewhere, a forklift honks in respect." : drew ? "Honours even. The magnet giveth, the magnet taketh away." : "Beaten — but the magnet is already humming for the rematch.";
+  $("endNote").textContent = note;
+  $("btnAgain").textContent = mode === "cup" ? (adv && cupRound < 2 ? "NEXT ROUND ▶" : adv ? "🏆 NEW CUP RUN" : "↻ RETRY THE ROUND") : "↻ PLAY AGAIN";
+  $("endScreen").classList.remove("hidden");
+  beep(won ? 523 : 233, 0.3);
+}
+function hideAllScreens() { for (const id of ["titleScreen", "endScreen", "cupScreen"]) $(id).classList.add("hidden"); }
+function showCup() {
+  hideAllScreens();
+  const bk = $("bracket"); bk.innerHTML = "";
+  CUP_ROUNDS.forEach((r, i) => {
+    const d = document.createElement("div");
+    const res = cupResults[i];
+    d.className = "bmatch" + (res ? (res.won ? " win" : "") : i === cupRound ? " now" : "");
+    d.innerHTML = "<small>" + r.label + "</small><div>SCRAP BOTS vs " + r.name + "</div><div>" + (res ? (res.won ? "✅ Won " : "❌ Lost ") + res.score : i === cupRound ? "⏳ Up next" : "🔒 Locked") + "</div>";
+    bk.appendChild(d);
+  });
+  $("cupTitle").textContent = cupRound >= 3 ? "🏆 CUP COMPLETE" : "🏆 THREE ROUNDS TO GLORY";
+  $("cupNote").textContent = cupRound >= 3 ? "Champions of the yard!" : "Round " + (cupRound + 1) + ": " + CUP_ROUNDS[cupRound].name + " — magnet strength " + Math.round(CUP_ROUNDS[cupRound].magnet * 100) + "%, and they only get meaner.";
+  $("btnNextCup").textContent = cupRound >= 3 ? "↻ NEW CUP RUN" : "▶ KICK OFF — " + CUP_ROUNDS[cupRound].label;
+  $("cupScreen").classList.remove("hidden");
+}
+
+// ---------- drawing ----------
+function draw() {
+  // pitch: worn scrapyard grass — striped, patched, dusty
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? "#46532a" : "#3d4a22"; ctx.fillRect(PITCH.x + i * PITCH.w / 10, PITCH.y, PITCH.w / 10, PITCH.h); }
+  ctx.fillStyle = "rgba(120,90,50,.20)";
+  for (const [px, py, pr] of [[300, 200, 60], [700, 430, 80], [520, 150, 42], [180, 470, 52], [820, 180, 46]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, 6.283); ctx.fill(); }
+  ctx.strokeStyle = "rgba(30,30,20,.25)"; ctx.lineWidth = 5;
+  for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.moveTo(PITCH.x + 60 + i * 120, PITCH.y + 40); ctx.lineTo(PITCH.x + 20 + i * 120, PITCH.y + PITCH.h - 40); ctx.stroke(); } // tyre scuffs
+  // surround: scrapyard apron
+  ctx.fillStyle = "#241a10"; ctx.fillRect(0, 0, W, PITCH.y - 6); ctx.fillRect(0, PITCH.y + PITCH.h + 6, W, H);
+  ctx.fillRect(0, 0, PITCH.x - 6, H); ctx.fillRect(PITCH.x + PITCH.w + 6, 0, W, H);
+  ctx.fillStyle = "#57402a";
+  for (let x = 30; x < W; x += 64) { ctx.fillRect(x, 12, 34, 16); ctx.fillRect(x, H - 28, 34, 16); } // crates & tyres
+  // lines
+  ctx.strokeStyle = "rgba(243,231,211,.85)"; ctx.lineWidth = 3;
+  ctx.strokeRect(PITCH.x, PITCH.y, PITCH.w, PITCH.h);
+  ctx.beginPath(); ctx.moveTo(W / 2, PITCH.y); ctx.lineTo(W / 2, PITCH.y + PITCH.h); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 74, 0, 6.283); ctx.stroke();
+  ctx.strokeRect(PITCH.x, H / 2 - 138, 128, 276); ctx.strokeRect(PITCH.x + PITCH.w - 128, H / 2 - 138, 128, 276);
+  ctx.strokeRect(PITCH.x, H / 2 - 66, 46, 132); ctx.strokeRect(PITCH.x + PITCH.w - 46, H / 2 - 66, 46, 132);
+  // goals: welded scrap frames
+  for (const sgn of [-1, 1]) {
+    const gx = sgn < 0 ? PITCH.x - 22 : PITCH.x + PITCH.w;
+    ctx.fillStyle = "#171310"; ctx.fillRect(gx, H / 2 - GOAL_W / 2, 22, GOAL_W);
+    ctx.strokeStyle = "#c9c9c9"; ctx.lineWidth = 4; ctx.strokeRect(gx, H / 2 - GOAL_W / 2, 22, GOAL_W);
+    ctx.strokeStyle = "rgba(201,201,201,.35)"; ctx.lineWidth = 1;
+    for (let gy = H / 2 - GOAL_W / 2 + 12; gy < H / 2 + GOAL_W / 2; gy += 12) { ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 22, gy); ctx.stroke(); }
+  }
+  if (!S) return;
+  const b = S.ball;
+  // magnet ring on your active bot
+  const me = S.players[S.activeIdx];
+  const magnetOn = (spaceHeld || S.stagedMagnet) && S.running !== false;
+  if (me && magnetOn && !inBox(b.x, b.y)) {
+    const r = magnetRadius() * (0.94 + Math.sin(performance.now() / 90) * 0.06);
+    ctx.strokeStyle = "rgba(57,213,232,.75)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(me.x, me.y, r, 0, 6.283); ctx.stroke();
+    ctx.strokeStyle = "rgba(57,213,232,.25)";
+    ctx.beginPath(); ctx.arc(me.x, me.y, r * 0.66, 0, 6.283); ctx.stroke();
+  }
+  // players: chunky scrap bots
+  for (const p of S.players) {
+    const t = TEAMS[p.team];
+    ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(p.x, p.y + 13, 14, 5, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = p.stun > 0 ? "#777" : t.color;
+    ctx.strokeStyle = t.dark; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = t.accent; ctx.fillRect(p.x + p.face * 8 - 3, p.y - 3, 6, 6); // magnet boot nub
+    ctx.fillStyle = "#14100c"; ctx.font = "bold 10px Trebuchet MS"; ctx.textAlign = "center";
+    ctx.fillText(p.role === "GK" ? "GK" : p.role, p.x, p.y + 3.5);
+    if (p === me) { ctx.strokeStyle = "#ffd9a3"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, 18, 0, 6.283); ctx.stroke(); }
+    if (b.stuckTo === p) { // charge arc
+      const ch = p.team === YOU ? S.charge : 0.6;
+      ctx.strokeStyle = "#39d5e8"; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 21, -1.57, -1.57 + ch * 6.283); ctx.stroke();
+    }
+  }
+  // ball
+  ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(b.x, b.y + 8, 9, 3.5, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = "#e8e2d4"; ctx.strokeStyle = "#5a5148"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, 6.283); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#8a2f2a"; ctx.beginPath(); ctx.arc(b.x - 3, b.y - 2, 3, 0, 6.283); ctx.fill(); // rust patch panel
+  // particles
+  for (const pt of S.particles) { ctx.globalAlpha = Math.max(0, pt.life * 1.8); ctx.fillStyle = pt.color; ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4); }
+  ctx.globalAlpha = 1;
+  if (S.kickoffT > 0 && S.running) { ctx.fillStyle = "rgba(243,231,211,.9)"; ctx.font = "bold 20px Trebuchet MS"; ctx.textAlign = "center"; ctx.fillText("READY…", W / 2, 92); }
+}
+
+// ---------- loop ----------
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - lastT) / 1000); lastT = now;
+  step(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ---------- buttons ----------
+$("btnQuick").onclick = () => { mode = "quick"; startMatch(); };
+$("btnMayhem").onclick = () => { mode = "mayhem"; startMatch(); };
+$("btnCup").onclick = () => { mode = "cup"; cupRound = 0; cupResults = []; showCup(); };
+$("btnNextCup").onclick = () => { if (cupRound >= 3) { cupRound = 0; cupResults = []; showCup(); return; } startMatch(); };
+$("btnCupMenu").onclick = () => { hideAllScreens(); $("titleScreen").classList.remove("hidden"); };
+$("btnMenu").onclick = () => { hideAllScreens(); $("titleScreen").classList.remove("hidden"); };
+$("btnAgain").onclick = () => {
+  if (mode === "cup") {
+    const res = cupResults[cupRound];
+    if (res && res.won && cupRound < 2) { cupRound++; showCup(); return; }
+    if (res && res.won && cupRound === 2) { cupRound = 0; cupResults = []; showCup(); return; }
+  }
+  startMatch();
+};
+
+// ---------- screenshot scenes (?shot=...) ----------
+const q = new URLSearchParams(location.search).get("shot");
+if (q === "play" || q === "end" || q === "cup") {
+  mode = "quick";
+  S = newMatch({ name: "RUSTBUCKETS", color: "#3f9fd8", dark: "#14586b", speed: 0.88, magnet: 0.62, brain: 0.45 }, 120);
+  TEAMS[CPU].name = "RUSTBUCKETS";
+  if (q === "play") {
+    hideAllScreens();
+    S.score = [2, 1]; S.time = 52; S.running = false; S.stagedMagnet = true;
+    const me = S.players[3]; // your FW
+    me.x = PITCH.x + PITCH.w - 235; me.y = H / 2 - 36; me.face = 1;
+    S.activeIdx = 3; S.ball.stuckTo = me; S.ball.owner = YOU;
+    S.ball.x = me.x + 21; S.ball.y = me.y; S.charge = 0.78;
+    S.players[4].x = PITCH.x + PITCH.w - 330; S.players[4].y = H / 2 + 88;
+    S.players[7].x = PITCH.x + PITCH.w - 190; S.players[7].y = H / 2 + 42;
+    S.players[8].x = PITCH.x + PITCH.w - 300; S.players[8].y = H / 2 - 130;
+    const gk = S.players[5]; gk.y = H / 2 - 30;
+    showBanner("🧲 MAGNET CHARGED 78% — RELEASE TO SHOOT!", 999);
+    updateHud();
+  } else if (q === "end") {
+    S.score = [3, 2]; S.time = 0;
+    S.stats = { shots: [9, 7], target: [6, 4], pulls: [14, 9], saves: [2, 3], poss: [66, 54], big: 87 };
+    endMatch();
+    $("scoreYou").textContent = "3"; $("scoreCpu").textContent = "2"; $("clock").textContent = "0:00";
+    $("endNote").textContent = "The yard erupts. Somewhere, a forklift honks in respect. 14 magnet pulls, one 87 km/h cannon — the scrapyard remembers.";
+  } else if (q === "cup") {
+    mode = "cup"; cupRound = 1;
+    cupResults = [{ score: "2 — 1", won: true, name: "RUSTBUCKETS", label: "QUARTER-FINAL" }];
+    showCup();
+    $("cupNote").textContent = "Quarter-final won 2 — 1. Next: PISTON CITY — magnet strength 80%, quicker feet, longer memories.";
+  }
+}
+</script>
+</body>
+</html>
